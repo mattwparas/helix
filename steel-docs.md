@@ -730,6 +730,15 @@ Return the new mode from the event payload
 Return if the lsp client is initialized
 ### **lsp-client-name**
 Get the name of the lsp client
+### **lsp-client-capabilities**
+Returns the capabilities advertised by the server during initialization as a
+hash with symbol keys, including extensions. Returns `#f` if the client has
+not initialized or is no longer available.
+
+```scheme
+(let ([caps (lsp-client-capabilities client)])
+  (and caps (hash-try-get caps 'inlineCompletionProvider)))
+```
 ### **lsp-client-offset-encoding**
 Get the offset encoding of the lsp client
 ### **hx.custom-insert-newline**
