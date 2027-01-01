@@ -60,6 +60,8 @@ pub struct Client {
     server_tx: UnboundedSender<Payload>,
     request_counter: AtomicU64,
     pub(crate) capabilities: OnceCell<lsp::ServerCapabilities>,
+    #[cfg(feature = "steel")]
+    raw_capabilities: OnceLock<Value>,
     pub(crate) file_operation_interest: OnceLock<FileOperationsInterest>,
     config: Option<Value>,
     root_path: std::path::PathBuf,
@@ -260,6 +262,8 @@ impl Client {
             server_tx,
             request_counter: AtomicU64::new(0),
             capabilities: OnceCell::new(),
+            #[cfg(feature = "steel")]
+            raw_capabilities: OnceLock::new(),
             file_operation_interest: OnceLock::new(),
             config,
             req_timeout,
@@ -305,6 +309,12 @@ impl Client {
         self.capabilities
             .get()
             .expect("language server not yet initialized!")
+    }
+
+    #[cfg(feature = "steel")]
+    pub fn raw_capabilities(&self) -> Option<&Value> {
+        self.capabilities.get()?;
+        self.raw_capabilities.get()
     }
 
     pub(crate) fn file_operations_intests(&self) -> &FileOperationsInterest {
@@ -788,7 +798,25 @@ impl Client {
             work_done_progress_params: lsp::WorkDoneProgressParams::default(),
         };
 
-        self.call::<lsp::request::Initialize>(params).await
+        #[cfg(not(feature = "steel"))]
+        {
+            self.call::<lsp::request::Initialize>(params).await
+        }
+
+        #[cfg(feature = "steel")]
+        {
+            use lsp::request::{Initialize, Request};
+
+            let response = self
+                .call_non_standard(DynamicLspRequest {
+                    method_name: Initialize::METHOD.to_owned(),
+                    params: Some(serde_json::to_value(params)?),
+                })
+                .await?;
+            let (result, raw) = parse_initialize_response(response)?;
+            self.raw_capabilities.get_or_init(|| raw);
+            Ok(result)
+        }
     }
 
     pub async fn shutdown(&self) -> Result<()> {
@@ -1916,4 +1944,35 @@ impl Client {
 pub struct DynamicLspRequest {
     method_name: String,
     params: Option<Value>,
+}
+
+#[cfg(feature = "steel")]
+fn parse_initialize_response(mut response: Value) -> Result<(lsp::InitializeResult, Value)> {
+    let result = lsp::InitializeResult::deserialize(&response)?;
+    let Some(raw @ Value::Object(_)) = response.get_mut("capabilities") else {
+        return Err(Error::Parse("expected a capabilities object".into()));
+    };
+    Ok((result, raw.take()))
+}
+
+#[cfg(all(test, feature = "steel"))]
+#[test]
+fn preserves_server_capabilities_for_steel() {
+    let capabilities = serde_json::json!({
+        "positionEncoding": "utf-8",
+        "inlineCompletionProvider": true,
+        "completionProvider": { "custom": [1, false] },
+        "experimental": { "extension": true },
+    });
+    let (result, raw) = parse_initialize_response(serde_json::json!({
+        "capabilities": capabilities,
+        "serverInfo": { "name": "test" },
+    }))
+    .unwrap();
+    assert_eq!(
+        result.capabilities.position_encoding,
+        Some(PositionEncodingKind::UTF8)
+    );
+    assert_eq!(raw, capabilities);
+    assert!(parse_initialize_response(serde_json::json!({"capabilities": []})).is_err());
 }

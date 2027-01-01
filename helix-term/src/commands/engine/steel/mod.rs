@@ -4051,6 +4051,7 @@ fn load_misc_api(engine: &mut Engine, generate_sources: bool) {
         .register_fn_with_ctx(CTX, "get-active-lsp-clients", get_active_lsp_clients)
         .register_fn("lsp-client-initialized?", is_lsp_client_initialized)
         .register_fn("lsp-client-name", lsp_client_name)
+        .register_fn("lsp-client-capabilities", lsp_client_capabilities)
         .register_fn("lsp-client-offset-encoding", lsp_client_offset_encoding)
         .register_fn_with_ctx(CTX, "hx.custom-insert-newline", custom_insert_newline)
         .register_fn_with_ctx(CTX, "insert-newline-hook", custom_insert_newline)
@@ -5428,6 +5429,10 @@ fn is_lsp_client_initialized(client: LspClient) -> bool {
 fn lsp_client_name(client: LspClient) -> Option<String> {
     let client = client.0.upgrade();
     client.map(|client| client.name().to_owned())
+}
+
+fn lsp_client_capabilities(client: LspClient) -> Option<Value> {
+    client.0.upgrade()?.raw_capabilities().cloned()
 }
 
 fn lsp_client_offset_encoding(client: LspClient) -> Option<&'static str> {

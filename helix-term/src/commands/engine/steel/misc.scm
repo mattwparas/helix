@@ -34,6 +34,18 @@
 ;;Get the name of the lsp client
 (define lsp-client-name helix.lsp-client-name)
 
+(provide lsp-client-capabilities)
+;;@doc
+;;Returns the capabilities advertised by the server during initialization as a
+;;hash with symbol keys, including extensions. Returns `#f` if the client has
+;;not initialized or is no longer available.
+;;
+;;```scheme
+;;(let ([caps (lsp-client-capabilities client)])
+;;  (and caps (hash-try-get caps 'inlineCompletionProvider)))
+;;```
+(define lsp-client-capabilities helix.lsp-client-capabilities)
+
 (provide lsp-client-offset-encoding)
 ;;@doc
 ;;Get the offset encoding of the lsp client
